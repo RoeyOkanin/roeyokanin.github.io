@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0d16">
+<title>AI Tracker · המתג</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    /* cockpit palette */
+    --bg: #0a0d16; --card: rgba(255,255,255,.035); --card2: rgba(255,255,255,.065); --line: rgba(255,255,255,.08);
+    --ink: #eef1f8; --ink-2: #a3abc0; --muted: #646d85;
+    --rot: #3ee6a8; --smh: #6f8bff; --cash: #ffb547; --pos: #3ee6a8; --neg: #ff5c7a;
+    /* names the render code uses */
+    --page: var(--bg); --surface: #121726; --border: var(--line); --grid: rgba(255,255,255,.06); --axis: rgba(255,255,255,.16);
+    --series: #6f8bff; --up: #3ee6a8; --down: #ff5c7a;
+    --good: #3ee6a8; --warning: #ffb547; --serious: #ff8a5c; --critical: #ff5c7a;
+    --heating: #6f8bff; --cold: #646d85; --neutral: #3a4157;
+    --s2: #ffb547; --s3: #3ee6a8; --mid: #1b2133; --hot: #ff5c7a; --coolc: #6f8bff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); font: 14px/1.5 Rubik, system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh;
+         background: radial-gradient(900px 500px at 85% -10%, rgba(255,181,71,.10), transparent 60%),
+                     radial-gradient(700px 500px at 0% 20%, rgba(111,139,255,.09), transparent 60%), var(--bg); }
+  a { color: var(--smh); }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 22px 40px; }
+  .num, .n { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+  .up, .pos { color: var(--pos); } .down, .neg { color: var(--neg); }
+  .empty { color: var(--muted); }
+  .scroll { overflow-x: auto; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none; }
+  .logo i { width: 28px; height: 28px; border-radius: 8px; background: conic-gradient(from 200deg, var(--cash), var(--smh), var(--rot), var(--cash)); }
+  .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); padding: 4px; border-radius: 12px; margin-right: auto; overflow-x: auto; max-width: 100%; }
+  .tabs a { padding: 7px 14px; border-radius: 9px; color: var(--ink-2); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  .tabs a[aria-current="page"] { background: var(--card2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .live { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--rot); box-shadow: 0 0 8px var(--rot); flex: none; }
+  .live.stale::before { background: var(--cash); box-shadow: 0 0 8px var(--cash); }
+  [data-view][hidden] { display: none !important; }
+
+  /* cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; min-width: 0; margin-top: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .card h2.big { font-size: 16px; color: var(--ink); font-weight: 600; }
+  .card .sub { color: var(--ink-2); font-size: 13px; margin: -6px 0 12px; }
+  .g { display: grid; gap: 14px; }
+  .g > .card { margin-top: 0; }
+  .row1 { grid-template-columns: 1.15fr 1fr 1fr 1fr; }
+  .row2 { grid-template-columns: 2fr 1fr; margin-top: 14px; }
+  .row3 { grid-template-columns: 1.3fr 1fr; margin-top: 14px; }
+
+  /* switch state */
+  .state { position: relative; overflow: hidden; }
+  .state.C { background: linear-gradient(160deg, rgba(255,181,71,.16), rgba(255,181,71,.03) 60%); border-color: rgba(255,181,71,.28); }
+  .state.S { background: linear-gradient(160deg, rgba(111,139,255,.18), rgba(111,139,255,.03) 60%); border-color: rgba(111,139,255,.3); }
+  .state.H { background: linear-gradient(160deg, rgba(62,230,168,.16), rgba(62,230,168,.03) 60%); border-color: rgba(62,230,168,.28); }
+  .state .lab { font-size: 12px; color: var(--ink-2); }
+  .state .now { font-size: 46px; font-weight: 700; line-height: 1.1; margin: 4px 0 2px; }
+  .state .note { font-size: 13px; color: var(--ink-2); }
+  .state .changed { display: inline-block; margin-top: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.1); color: var(--ink); font-weight: 600; }
+  .rocker { display: flex; margin-top: 16px; background: rgba(0,0,0,.35); border-radius: 14px; padding: 4px; gap: 4px; }
+  .rocker div { flex: 1; text-align: center; padding: 9px 0; border-radius: 10px; font-size: 13px; color: var(--muted); font-weight: 500; }
+  .rocker .on { color: #0a0d16; }
+  .state .why { font-size: 13px; color: var(--ink); margin-top: 14px; line-height: 1.55; }
+
+  /* gauges */
+  .gauge { text-align: center; }
+  .gauge svg { width: 100%; max-width: 240px; margin: 0 auto; display: block; }
+  .gauge .v { font-size: 30px; font-weight: 700; margin-top: -84px; margin-bottom: 34px; }
+  .gauge .t { font-size: 12px; color: var(--ink-2); }
+  .verdict { display: inline-block; margin-top: 10px; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  .bad { background: rgba(255,92,122,.12); color: var(--neg); } .good { background: rgba(62,230,168,.12); color: var(--pos); } .wait { background: rgba(255,181,71,.12); color: var(--cash); }
+
+  /* equity */
+  .eqhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .big2 { display: flex; gap: 26px; flex-wrap: wrap; }
+  .big2 .k { font-size: 12px; color: var(--ink-2); } .big2 .v { font-size: 24px; font-weight: 700; }
+  .seg { display: flex; background: rgba(0,0,0,.3); border-radius: 10px; padding: 3px; }
+  .seg button { font: inherit; font-size: 12px; background: none; border: 0; color: var(--ink-2); padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card2); color: var(--ink); }
+  #eq svg { display: block; width: 100%; touch-action: none; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; vertical-align: -1px; }
+
+  /* countdown */
+  .count { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .count .ring { position: relative; width: 150px; height: 150px; }
+  .count .ring svg { width: 150px; height: 150px; }
+  .count .ring .v { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 700; }
+  .count .t { font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .steps { margin-top: 16px; width: 100%; text-align: right; }
+  .steps div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .steps div span:first-child { color: var(--ink-2); }
+
+  /* bench / positions */
+  .bench { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pc { background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 14px; padding: 12px; min-width: 0; }
+  .pc .h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .pc .tk { font-weight: 700; font-size: 16px; }
+  .pc .l { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mom { direction: ltr; display: flex; gap: 3px; margin-top: 10px; align-items: flex-end; height: 34px; }
+  .mom div { flex: 1; border-radius: 3px 3px 0 0; position: relative; }
+  .mom span { position: absolute; bottom: -16px; left: 0; right: 0; text-align: center; font-size: 9px; color: var(--muted); }
+  .meter { margin: 22px 0 4px; height: 4px; background: rgba(255,255,255,.07); border-radius: 2px; position: relative; }
+  .meter div { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 2px; }
+  .pc em { font-style: normal; font-size: 10.5px; color: var(--muted); display: block; margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lchip { padding: 7px 10px; border-radius: 10px; font-size: 12px; border: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  .lchip b { font-weight: 600; }
+  .rules { margin: 0; padding: 0 18px 0 0; color: var(--ink-2); font-size: 12.5px; }
+  .rules li { margin: 5px 0; }
+
+
+  /* broker account (Alpaca paper) */
+  .acct { margin: 0 0 14px; padding: 20px 22px; background: linear-gradient(135deg, rgba(62,230,168,.10), rgba(111,139,255,.07) 55%, rgba(255,255,255,.02)); border-color: rgba(62,230,168,.22); }
+  .acct .ahead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .acct .ahead h2 { margin: 0; font-size: 14px; color: var(--ink); font-weight: 600; }
+  .acct .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(255,181,71,.14); color: var(--cash); font-weight: 600; }
+  .acct .badge.live { background: rgba(255,92,122,.16); color: var(--neg); }
+  .acct .upd { margin-right: auto; font-size: 12px; color: var(--muted); }
+  .acct .agrid { display: grid; grid-template-columns: 1.1fr 1.5fr 1.2fr; gap: 22px; margin-top: 14px; align-items: start; }
+  .acct .eqv { font-size: 52px; font-weight: 700; line-height: 1.05; letter-spacing: -1px; }
+  .acct .eqk { font-size: 12px; color: var(--ink-2); }
+  .acct .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 18px; margin-top: 14px; }
+  .acct .kpis .k { font-size: 11.5px; color: var(--ink-2); } .acct .kpis .v { font-size: 20px; font-weight: 600; } .acct .kpis .p { font-size: 12.5px; opacity: .8; }
+  .acct .alloc { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(0,0,0,.3); direction: ltr; }
+  .acct .alloc div { height: 100%; }
+  .acct .alegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .acct .alegend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-left: 5px; }
+  .acct table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  .acct th { text-align: right; font-weight: 500; color: var(--muted); font-size: 11.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .acct td { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  .acct .emptybox { margin-top: 12px; padding: 14px; border-radius: 14px; border: 1px dashed rgba(255,181,71,.35); color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+  .acct .emptybox b { color: var(--cash); }
+  .acct .orders { font-size: 12.5px; margin: 8px 0 0; padding: 0; list-style: none; }
+  .acct .orders li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .acct .orders li span:last-child { color: var(--muted); }
+  .acct .spark svg { width: 100%; height: 90px; display: block; }
+  @media (max-width: 1000px) { .acct .agrid { grid-template-columns: 1fr 1fr; } .acct .agrid > :last-child { grid-column: 1 / -1; } }
+  @media (max-width: 560px) { .acct .agrid { grid-template-columns: 1fr; } .acct .eqv { font-size: 40px; } }
+
+  /* legacy sections, restyled */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+  .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 6px currentColor; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: right; font-weight: 500; color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--axis); padding: 7px 8px; white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .now { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .now .box { background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .now .box .t { font-weight: 600; font-size: 15px; }
+  .now .box .d { color: var(--ink-2); font-size: 12.5px; }
+  ul.alerts { margin: 0; padding: 0 18px 0 0; }
+  ul.alerts li { margin: 6px 0; color: var(--ink-2); }
+  ul.alerts li::marker { color: var(--cash); }
+  .multiples { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  .mini { background: rgba(0,0,0,.22); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .mini .h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12.5px; }
+  .mini .h .n { font-weight: 600; font-family: inherit; direction: rtl; }
+  .mini svg { display: block; width: 100%; height: 76px; touch-action: none; }
+  #tip { position: fixed; pointer-events: none; background: rgba(14,18,30,.96); color: var(--ink); border: 1px solid var(--line);
+         border-radius: 10px; padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.4); display: none; z-index: 10; }
+  #tip b { font-size: 14px; }
+  details { border-top: 1px solid var(--line); padding: 10px 0; }
+  details:first-of-type { border-top: none; }
+  summary { cursor: pointer; font-weight: 500; }
+  .heat { display: grid; gap: 2px; font-size: 12px; align-items: center; }
+  .heat .cell { height: 22px; border-radius: 4px; outline-offset: 1px; }
+  .heat .cell:focus { outline: 2px solid var(--ink); }
+  .heat .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; color: var(--ink-2); }
+  .heat .wk { color: var(--muted); font-size: 11px; text-align: center; }
+  .legend-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .legend-bar .grad { width: 140px; height: 10px; border-radius: 5px; }
+  .heads { margin: 8px 0 0; padding: 0 18px 0 0; }
+  .heads li { margin: 6px 0; font-size: 13.5px; }
+  .heads .meta { color: var(--muted); font-size: 12px; }
+  select { font: inherit; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+  .bigchart svg { display: block; width: 100%; height: 260px; touch-action: none; }
+  .keys { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: 8px 0; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 16px; height: 2px; display: inline-block; border-radius: 1px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.7; }
+  footer a { color: var(--ink-2); }
+
+  @media (max-width: 1000px) { .row1 { grid-template-columns: 1fr 1fr; } .row2, .row3 { grid-template-columns: 1fr; } .bench { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) {
+    main { padding: 12px 16px 30px; }
+    .row1 { grid-template-columns: 1fr; }
+    .row1 .gauge { display: grid; grid-template-columns: 120px 1fr; align-items: center; text-align: right; gap: 4px 10px; }
+    .row1 .gauge h2 { grid-column: 1 / -1; margin: 0; }
+    .row1 .gauge svg { max-width: 120px; grid-row: span 3; }
+    .gauge .v { margin: 0; font-size: 26px; }
+    .verdict { justify-self: start; }
+    .bench { grid-template-columns: 1fr; }
+    .state .now { font-size: 40px; }
+    .top { gap: 10px; } .tabs { order: 3; margin-right: 0; width: 100%; } .live { margin-right: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="logo" href="#switch"><i aria-hidden="true"></i>AI Tracker</a>
+    <nav class="tabs" aria-label="מסכים">
+      <a href="#switch" data-tab="switch">המתג</a>
+      <a href="#layers" data-tab="layers">שכבות</a>
+      <a href="#radar" data-tab="radar">מכ"ם חדשות</a>
+      <a href="#stocks" data-tab="stocks">מניות</a>
+      <a href="guide.html">מדריך</a>
+    </nav>
+    <div class="live" id="asof">טוען נתונים…</div>
+  </header>
+
+  <!-- ===================== המתג ===================== -->
+  <div data-view="switch">
+    <section class="card acct" id="acct"></section>
+    <div class="g row1">
+      <section class="card state" id="state"></section>
+      <section class="card gauge" id="g1"></section>
+      <section class="card gauge" id="g2"></section>
+      <section class="card gauge" id="g3"></section>
+    </div>
+    <div class="g row2">
+      <section class="card">
+        <div class="eqhead">
+          <div class="big2" id="eq-stats"></div>
+          <div class="seg" role="group" aria-label="טווח">
+            <button type="button" data-range="all" aria-pressed="true">מאז 2018</button>
+            <button type="button" data-range="1y" aria-pressed="false">12 חודשים</button>
+          </div>
+        </div>
+        <div id="eq" style="margin-top:12px"></div>
+        <div class="legend"><span><i style="background:var(--cash)"></i>המתג</span><span><i style="background:var(--smh)"></i>SMH</span>
+          <span style="margin-right:auto" id="band-legend"><span><i style="background:var(--rot)"></i>רוטציה</span>&nbsp;&nbsp;<span><i style="background:var(--smh)"></i>SMH</span>&nbsp;&nbsp;<span><i style="background:#3a4157"></i>מזומן</span></span></div>
+        <p class="sub" id="eq-note" style="margin:8px 0 0"></p>
+      </section>
+      <section class="card count" id="count"></section>
+    </div>
+    <div class="g row3">
+      <section class="card"><h2 id="bench-title"></h2><div class="bench" id="bench"></div><p class="sub" id="bench-note" style="margin:10px 0 0"></p></section>
+      <section class="card"><h2>שכבות השרשרת · 3 חודשים</h2><div class="chips" id="chips"></div>
+        <h2 style="margin-top:18px">החוקים</h2><ol class="rules" id="rules"></ol></section>
+    </div>
+  </div>
+
+  <!-- ===================== שכבות ===================== -->
+  <div data-view="layers" hidden>
+    <section class="tiles" id="tiles"></section>
+    <section class="card">
+      <h2 class="big">צוואר הבקבוק עכשיו</h2>
+      <p class="sub">השכבות שהכסף זורם אליהן, ובאיזה שלב הן במחזור החיים. <a href="playbook.html">איך קוראים את השלבים</a></p>
+      <div class="now" id="now"></div>
+    </section>
+    <section class="card" id="weekly-card" hidden>
+      <h2 class="big">הניתוח השבועי</h2>
+      <div id="weekly"></div>
+    </section>
+    <section class="card">
+      <h2 class="big" id="pf-title">התיק</h2>
+      <p class="sub" id="pf-sub"></p>
+      <div class="scroll"><table id="pf"></table></div>
+      <div id="orders"></div>
+    </section>
+    <section class="card">
+      <h2 class="big">התראות</h2>
+      <ul class="alerts" id="alerts"></ul>
+    </section>
+    <section class="card">
+      <h2 class="big">כל השכבות</h2>
+      <p class="sub">דירוג לפי חוזק ב-3, 6 ו-12 חודשים. החץ מראה כמה מקומות השכבה זזה בחודש.</p>
+      <div class="scroll"><table id="layers"></table></div>
+    </section>
+    <section class="card">
+      <h2 class="big">חוזק יחסי מול SMH, 12 חודשים</h2>
+      <p class="sub">קו שעולה = הכסף זורם לשכבה יותר מאשר לשבבים בכלל. 100 = נקודת ההתחלה.</p>
+      <div class="multiples" id="multiples"></div>
+    </section>
+  </div>
+
+  <!-- ===================== מכ"ם ===================== -->
+  <div data-view="radar" hidden>
+    <section class="card">
+      <h2 class="big">מכ"ם צוואר בקבוק: מה החדשות אומרות</h2>
+      <p class="sub">כל יום נספרות הכותרות על כל חברה ועל כל נושא: סימני מחסור (sold out, זמני אספקה, העלאות מחירים) מול סימני הקלה (עודף היצע, ירידת מחירים, האטה). <b>מועמד מוקדם</b> = החדשות מתחממות לפני המחיר.</p>
+      <div class="now" id="radar-now"></div>
+      <div class="scroll" style="margin-top:10px"><table id="radar-table"></table></div>
+    </section>
+    <section class="card">
+      <h2 class="big">מפת חום: לחץ החדשות לפי שבוע</h2>
+      <p class="sub">אדום = יותר כותרות מחסור, כחול = יותר כותרות הקלה. נגיעה בתא מראה את המספרים.</p>
+      <div class="scroll"><div class="heat" id="heat"></div></div>
+      <div class="legend-bar"><span>הקלה</span><span class="grad" id="heat-grad"></span><span>מחסור</span></div>
+    </section>
+    <section class="card">
+      <h2 class="big">הכותרות החשובות של השבוע</h2>
+      <ul class="heads" id="heads"></ul>
+      <p class="sub" id="radar-meta" style="margin-top:8px"></p>
+    </section>
+    <section class="card">
+      <h2 class="big">חברות חדשות שהמכ"ם רואה</h2>
+      <p class="sub">חברות שעוד לא במערכת, וחוזרות בכותרות של צוואר בקבוק. הדוח השבועי בודק אותן מול <a href="universe_rules.html">כללי הכניסה</a> ומציע להוסיף. ההוספה רק באישור שלך.</p>
+      <div id="proposals"></div>
+      <div class="scroll"><table id="discovery"></table></div>
+    </section>
+  </div>
+
+  <!-- ===================== מניות ===================== -->
+  <div data-view="stocks" hidden>
+    <section class="card">
+      <h2 class="big">גרף מניה</h2>
+      <p class="sub">מחיר בשנה האחרונה, עם ממוצע 50 ו-200 ימים. מעל ממוצע 200 = מגמה עולה.</p>
+      <select id="pick" aria-label="בחירת מניה"></select>
+      <div class="keys" id="chart-keys"></div>
+      <div class="bigchart" id="bigchart"></div>
+    </section>
+    <section class="card">
+      <h2 class="big">המניות</h2>
+      <div id="stocks"></div>
+    </section>
+  </div>
+
+  <footer>
+    <div id="gen"></div>
+    זה לא ייעוץ השקעות. הבדיקה ההיסטורית מחמיאה (הערכה כנה: כ-35% לשנה, לא 39%), כי רשימת המניות נבחרה ב-2026.
+    בחשבון רגיל כל מכירה ברווח חייבת ב-25% מס.
+  </footer>
+</main>
+<div id="tip"></div>
+
+<script>
+const STAGE = {
+  heating: { label: "מתחמם", color: "var(--heating)", hint: "הכסף מתחיל לזרום" },
+  leading: { label: "מוביל", color: "var(--good)", hint: "צוואר הבקבוק של עכשיו" },
+  fading:  { label: "מאבד תאוצה", color: "var(--serious)", hint: "זמן לשחרר" },
+  cold:    { label: "קר", color: "var(--cold)", hint: "הכסף עזב" },
+  neutral: { label: "באמצע", color: "var(--neutral)", hint: "" },
+};
+const REGIME = { green: "var(--good)", yellow: "var(--warning)", red: "var(--critical)" };
+
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k === "style") n.style.cssText = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
+  return n;
+};
+const pct = (x, sign = true) => {
+  if (x === null || x === undefined) return el("span", { class: "num empty" }, "–");
+  const v = x * 100, d = Math.abs(v) < 10 ? 1 : 0;
+  const s = (sign && v > 0 ? "+" : "") + v.toFixed(d) + "%";
+  return el("span", { class: "num " + (sign ? (v > 0 ? "up" : v < 0 ? "down" : "") : "") }, s);
+};
+const chip = (color, text) => el("span", { class: "chip" }, el("span", { class: "dot", style: `background:${color}` }), text);
+const stageChip = s => chip(STAGE[s]?.color || "var(--neutral)", STAGE[s]?.label || s);
+const dateHe = iso => iso ? iso.split("-").reverse().join(".") : "–";
+
+function parseCSV(text) {
+  const [head, ...rows] = text.trim().split("\n");
+  const cols = head.split(",");
+  return rows.map(r => { const v = r.split(","); const o = {}; cols.forEach((c, i) => o[c] = v[i] === "" ? null : (i ? +v[i] : v[i])); return o; });
+}
+
+async function load() {
+  const bust = "?t=" + Date.now();
+  const latest = await (await fetch("data/latest.json" + bust)).json();
+  const hist = parseCSV(await (await fetch("data/layers_history.csv" + bust)).text());
+  let weekly = null, radar = null, prices = null;
+  try { const r = await fetch("data/weekly.json" + bust); if (r.ok) weekly = await r.json(); } catch (e) {}
+  try { const r = await fetch("data/radar.json" + bust); if (r.ok) radar = await r.json(); } catch (e) {}
+  try { const r = await fetch("data/prices_1y.csv" + bust); if (r.ok) prices = parseCSV(await r.text()); } catch (e) {}
+  let proposals = null;
+  try { const r = await fetch("data/candidates.json" + bust); if (r.ok) proposals = await r.json(); } catch (e) {}
+  let sw = null, bt = null;
+  try { const r = await fetch("data/switch.json" + bust); if (r.ok) sw = await r.json(); } catch (e) {}
+  try { const r = await fetch("data/switch_backtest.json" + bust); if (r.ok) bt = await r.json(); } catch (e) {}
+  let acct = null;
+  try { const r = await fetch("data/account.json" + bust); if (r.ok) acct = await r.json(); } catch (e) {}
+  render(latest, hist, weekly);
+  renderSwitch(sw, bt, latest);
+  renderAccount(acct, sw);
+  renderRadar(latest, radar);
+  renderDiscovery(radar, proposals);
+  if (prices) renderStockPicker(latest, prices);
+}
+
+function render(j, hist, weekly) {
+  const nameOf = Object.fromEntries(j.layers.map(l => [l.key, l.name]));
+  const layerOfTicker = Object.fromEntries(j.stocks.map(s => [s.ticker, s.layer]));
+  document.getElementById("asof").textContent = `נכון לסגירה של ${dateHe(j.as_of)} · ההחלטה החודשית הבאה: סגירה של ${dateHe(j.next_decision_close)}, ביצוע ב-${dateHe(j.next_execution)}`;
+
+  // tiles
+  const t = document.getElementById("tiles");
+  const conc = j.bottleneck_concentration || {};
+  const concText = conc.percentile == null ? "–" : conc.percentile >= 0.7 ? "כן, ברור" : conc.percentile >= 0.4 ? "חלקית" : "לא, השוק רחב";
+  t.append(
+    el("div", { class: "tile" }, el("div", { class: "label" }, "מצב השוק"),
+       el("div", { class: "value" }, chip(REGIME[j.regime.status], j.regime.label)),
+       el("div", { class: "note" }, `${Math.round(j.regime.breadth * 100)}% מהמניות מעל ממוצע 200`)),
+    el("div", { class: "tile" }, el("div", { class: "label" }, "כמה מהכסף להשקיע"),
+       el("div", { class: "value num" }, Math.round(j.regime.exposure * 100) + "%"),
+       el("div", { class: "note" }, "מתוך הסכום שהקצית למערכת")),
+    el("div", { class: "tile" }, el("div", { class: "label" }, "יש צוואר בקבוק אחד ברור?"),
+       el("div", { class: "value" }, concText),
+       el("div", { class: "note" }, conc.percentile == null ? "" : `ריכוז הכסף גבוה מ-${Math.round(conc.percentile * 100)}% מהזמן מאז 2018`)),
+  );
+
+  // now: leading / heating / fading
+  const now = document.getElementById("now");
+  const pick = j.layers.filter(l => ["leading", "heating", "fading"].includes(l.stage));
+  if (!pick.length) now.append(el("div", { class: "empty" }, "אף שכבה לא מובילה עכשיו. השוק בתיקון רחב."));
+  for (const l of pick) {
+    const move = (l.rank_1m_ago ?? l.rank) - l.rank;
+    now.append(el("div", { class: "box" },
+      el("div", { class: "t" }, `${l.rank}. ${l.name}`),
+      stageChip(l.stage),
+      el("div", { class: "d" }, `${STAGE[l.stage].hint} · ${move > 0 ? "עלתה " + move + " מקומות" : move < 0 ? "ירדה " + (-move) + " מקומות" : "באותו מקום"} בחודש`),
+    ));
+  }
+
+  // weekly analysis written by Claude
+  if (weekly && weekly.text) {
+    document.getElementById("weekly-card").hidden = false;
+    const w = document.getElementById("weekly");
+    w.append(el("div", { class: "sub" }, `נכתב ב-${dateHe(weekly.date)}`));
+    for (const para of weekly.text.split("\n").filter(Boolean)) w.append(el("p", {}, para));
+  }
+
+  // portfolio
+  const pf = j.portfolio, table = document.getElementById("pf");
+  if (pf.status === "not_started") {
+    document.getElementById("pf-title").textContent = `תיק השכבות (מסך משני, לא המתג) מתחיל ב-${dateHe(pf.start)}`;
+    document.getElementById("pf-sub").textContent = "אם מתחילים לפי הנתונים של היום, זה מה שהמערכת הייתה קונה (משקל = אחוז מהכסף שהקצית):";
+    table.append(el("tr", {}, el("th", {}, "מניה"), el("th", {}, "שכבה"), el("th", {}, "משקל")));
+    for (const [tk, w] of Object.entries(pf.planned_targets))
+      table.append(el("tr", {}, el("td", {}, el("b", {}, tk)), el("td", {}, nameOf[layerOfTicker[tk]] || ""), el("td", {}, pct(w, false))));
+    const cash = 1 - Object.values(pf.planned_targets).reduce((a, b) => a + b, 0);
+    table.append(el("tr", {}, el("td", {}, "מזומן"), el("td", {}, ""), el("td", {}, pct(cash, false))));
+  } else {
+    document.getElementById("pf-title").textContent = "תיק הנייר של השכבות (מסך משני, לא המתג)";
+    const sub = document.getElementById("pf-sub");
+    sub.append(`מאז ${dateHe(pf.start)}: `, pct(pf.return), " · SMH באותה תקופה: ", pct(pf.bench_return), " · מזומן: ", pct(pf.cash_weight, false));
+    table.append(el("tr", {}, ...["מניה", "שכבה", "משקל", "רווח", "מרחק מהסטופ", "נכנסה"].map(h => el("th", {}, h))));
+    for (const p of pf.positions)
+      table.append(el("tr", {}, el("td", {}, el("b", {}, p.ticker)), el("td", {}, p.name), el("td", {}, pct(p.weight, false)),
+        el("td", {}, pct(p.pnl)), el("td", {}, pct(p.dist_to_stop, false)), el("td", {}, dateHe(p.entry_date))));
+    if (!pf.positions.length) table.append(el("tr", {}, el("td", { class: "empty" }, "כרגע הכול במזומן")));
+    const o = document.getElementById("orders");
+    if (pf.orders_next_close.length) {
+      o.append(el("p", { class: "sub", style: "margin-top:10px" }, "פקודות לסגירה הבאה:"));
+      const ul = el("ul", { class: "alerts" });
+      for (const x of pf.orders_next_close)
+        ul.append(el("li", {}, `${x.ticker}: ${x.action === "target" ? "משקל יעד " + Math.round(x.weight * 100) + "%" : x.action === "sell_all" ? "מכירה מלאה" : "מכירת שליש"} (${x.reason})`));
+      o.append(ul);
+    }
+  }
+
+  // alerts
+  const al = document.getElementById("alerts");
+  if (!j.alerts.length) al.append(el("li", { class: "empty" }, "אין התראות חדשות"));
+  for (const a of j.alerts) al.append(el("li", {}, a));
+
+  // layers table
+  const lt = document.getElementById("layers");
+  lt.append(el("tr", {}, ...["#", "שכבה", "שלב", "בחודש", "1 ח׳", "3 ח׳", "6 ח׳", "12 ח׳", "מממוצע 200"].map(h => el("th", {}, h))));
+  for (const l of j.layers) {
+    const mv = (l.rank_1m_ago ?? l.rank) - l.rank;
+    lt.append(el("tr", {},
+      el("td", { class: "num" }, String(l.rank ?? "–")), el("td", {}, el("b", {}, l.name), l.monitor_only ? el("span", { class: "empty" }, " (מעקב)") : ""), el("td", {}, stageChip(l.stage)),
+      el("td", { class: "num " + (mv > 0 ? "up" : mv < 0 ? "down" : "") }, mv > 0 ? "▲" + mv : mv < 0 ? "▼" + (-mv) : "–"),
+      el("td", {}, pct(l.r1m)), el("td", {}, pct(l.r3m)), el("td", {}, pct(l.r6m)), el("td", {}, pct(l.r12m)),
+      el("td", {}, pct(l.dist_ma200))));
+  }
+
+  // small multiples: layer / SMH, last ~252 rows
+  const rows = hist.slice(-252);
+  const mul = document.getElementById("multiples");
+  for (const l of j.layers) {
+    const pts = [];
+    let base = null;
+    for (const r of rows) {
+      const a = r[l.key], b = r.SMH;
+      if (a == null || b == null) continue;
+      const rel = a / b;
+      if (base === null) base = rel;
+      pts.push({ d: r.date, v: rel / base * 100 });
+    }
+    mul.append(miniChart(l, pts));
+  }
+
+  // stocks per layer
+  const st = document.getElementById("stocks");
+  for (const l of j.layers) {
+    const det = el("details", {}, el("summary", {}, `${l.name} `, stageChip(l.stage), l.monitor_only ? " · מעקב בלבד" : ""));
+    const tb = el("table");
+    tb.append(el("tr", {}, ...["מניה", "מחיר", "שבוע", "חודש", "3 ח׳", "מממוצע 200", "מהשיא", "משקל ב-SMH", "חדשות 7 ימים"].map(h => el("th", {}, h))));
+    for (const s of j.stocks.filter(s => s.layer === l.key)) {
+      if (s.missing) { tb.append(el("tr", {}, el("td", { style: "white-space:normal;min-width:180px" }, el("b", {}, s.ticker), " ", statusChip(s.status),
+          s.why ? el("div", { class: "empty", style: "font-size:12px" }, s.why) : ""), el("td", { class: "empty" }, "עוד אין נתוני מחיר"))); continue; }
+      tb.append(el("tr", {},
+        el("td", { style: "white-space:normal;min-width:180px" }, el("b", {}, s.ticker), " ", statusChip(s.status), s.stretched ? " · מתוחה" : "",
+          s.why ? el("div", { class: "empty", style: "font-size:12px" }, s.why) : ""),
+        el("td", { class: "num" }, s.price?.toLocaleString("en-US") ?? "–"),
+        el("td", {}, pct(s.r1w)), el("td", {}, pct(s.r1m)), el("td", {}, pct(s.r3m)),
+        el("td", {}, pct(s.dist_ma200)), el("td", {}, pct(s.from_52w_high)),
+        el("td", { class: "num" }, s.smh_weight ? s.smh_weight.toFixed(1) + "%" : "–"),
+        el("td", { class: "num" }, s.news7 ? `▲${s.news7.tight} ▼${s.news7.ease}` : "–")));
+    }
+    det.append(el("div", { class: "scroll" }, tb));
+    st.append(det);
+  }
+  document.getElementById("gen").textContent = `עודכן אוטומטית: ${new Date(j.generated_utc).toLocaleString("he-IL")}`;
+}
+
+function miniChart(layer, pts) {
+  const W = 300, H = 76, P = 4, NS = "http://www.w3.org/2000/svg";
+  const box = el("div", { class: "mini" });
+  const last = pts.length ? pts[pts.length - 1].v : null;
+  box.append(el("div", { class: "h" },
+    el("span", {}, el("span", { class: "n" }, layer.name), " "),
+    el("span", { class: "num" }, last == null ? "–" : last.toFixed(0))));
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `${layer.name}: חוזק יחסי מול SMH, כעת ${last == null ? "אין נתון" : last.toFixed(0)}`);
+  if (pts.length > 1) {
+    const vs = pts.map(p => p.v);
+    const lo = Math.min(...vs, 100), hi = Math.max(...vs, 100), span = hi - lo || 1;
+    // time runs right-to-left would confuse; charts keep time left-to-right
+    const x = i => P + (W - 2 * P) * i / (pts.length - 1);
+    const y = v => P + (H - 2 * P) * (1 - (v - lo) / span);
+    const base = document.createElementNS(NS, "line");
+    Object.entries({ x1: P, x2: W - P, y1: y(100), y2: y(100), stroke: "var(--axis)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" })
+      .forEach(([k, v]) => base.setAttribute(k, v));
+    svg.append(base);
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" "));
+    Object.entries({ fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" })
+      .forEach(([k, v]) => line.setAttribute(k, v));
+    svg.append(line);
+    const hair = document.createElementNS(NS, "line");
+    Object.entries({ y1: 0, y2: H, stroke: "var(--muted)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", visibility: "hidden" })
+      .forEach(([k, v]) => hair.setAttribute(k, v));
+    svg.append(hair);
+    const tip = document.getElementById("tip");
+    const move = ev => {
+      const r = svg.getBoundingClientRect();
+      const fx = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      const i = Math.round(fx * (pts.length - 1));
+      const xi = x(i);
+      hair.setAttribute("x1", xi); hair.setAttribute("x2", xi); hair.setAttribute("visibility", "visible");
+      tip.replaceChildren(el("b", { class: "num" }, pts[i].v.toFixed(1)), el("br"), `${layer.name} · ${dateHe(pts[i].d)}`);
+      tip.style.display = "block";
+      tip.style.left = Math.min(window.innerWidth - 170, ev.clientX + 12) + "px";
+      tip.style.top = (ev.clientY + 14) + "px";
+    };
+    const out = () => { hair.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+    svg.addEventListener("pointermove", move);
+    svg.addEventListener("pointerdown", move);
+    svg.addEventListener("pointerleave", out);
+  }
+  box.append(svg);
+  box.append(el("div", { class: "h" }, stageChip(layer.stage), el("span", { class: "num", style: "color:var(--muted)" }, "#" + (layer.rank ?? "–"))));
+  return box;
+}
+
+const STATUS = { active: ["פעילה", "var(--good)"], watch: ["מעקב", "var(--warning)"], signal: ["איתות", "var(--muted)"] };
+const statusChip = st => { const v = STATUS[st] || STATUS.active; return chip(v[1], v[0]); };
+function renderDiscovery(radar, proposals) {
+  const t = document.getElementById("discovery"), pbox = document.getElementById("proposals");
+  if (proposals && proposals.items && proposals.items.length) {
+    pbox.append(el("p", { class: "sub" }, `הצעות מהדוח השבועי (${dateHe(proposals.date)}):`));
+    const ul = el("ul", { class: "heads" });
+    for (const p of proposals.items) ul.append(el("li", {}, el("b", {}, `${p.name}${p.ticker ? " (" + p.ticker + ")" : ""}`), `: ${p.verdict || ""}`,
+      p.why ? el("div", { class: "meta" }, p.why) : ""));
+    pbox.append(ul);
+  }
+  const rows = (radar && radar.discovery) || [];
+  if (!rows.length) { t.append(el("tr", {}, el("td", { class: "empty" }, "עוד אין מספיק כותרות. הרשימה תתמלא אחרי כמה לילות."))); return; }
+  t.append(el("tr", {}, ...["חברה", "שכבה משוערת", "אזכורים ב-30 יום", "מתוכם מחסור", "ב-7 ימים", "כותרת אחרונה"].map(h => el("th", {}, h))));
+  const lname = Object.fromEntries((radar.layers || []).map(l => [l.key, l.name]));
+  for (const d of rows) {
+    const h = d.headline;
+    const a = h ? el("a", { href: h.url, target: "_blank", rel: "noopener", dir: "ltr" }, h.title) : "–";
+    t.append(el("tr", {}, el("td", {}, el("b", {}, d.name), d.ticker ? el("span", { class: "empty" }, ` ${d.ticker}`) : el("span", { class: "empty" }, " (פרטית)")),
+      el("td", {}, lname[d.layer] || "–"), el("td", { class: "num" }, String(d.mentions30)), el("td", { class: "num" }, String(d.tight30)),
+      el("td", { class: "num" }, String(d.mentions7)), el("td", { style: "white-space:normal;min-width:220px" }, a)));
+  }
+}
+const LABEL = {
+  confirmed: { text: "מועמד מאושר", color: "var(--good)", hint: "גם החדשות וגם המחיר מצביעים על מחסור" },
+  early: { text: "מועמד מוקדם", color: "var(--heating)", hint: "החדשות מתחממות לפני שהמחיר זז" },
+  easing: { text: "סימני הקלה", color: "var(--serious)", hint: "יותר כותרות הקלה ממחסור: לשקול לשחרר" },
+};
+function mix(a, b, t) {
+  const p = c => { const d = document.createElement("div"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color.match(/\d+/g).map(Number); d.remove(); return v; };
+  const A = p(a), B = p(b);
+  return `rgb(${A.map((x, i) => Math.round(x + (B[i] - x) * t)).join(",")})`;
+}
+function renderRadar(j, radar) {
+  const box = document.getElementById("radar-now"), meta = document.getElementById("radar-meta");
+  if (!radar) { box.append(el("div", { class: "empty" }, "המכ\"ם יתחיל לעבוד אחרי הריצה הלילית הראשונה.")); return; }
+  const byKey = Object.fromEntries(j.layers.map(l => [l.key, l]));
+  const labeled = j.layers.filter(l => l.news_label);
+  if (!labeled.length) box.append(el("div", { class: "empty" }, "אין כרגע שכבה עם סימן חדשותי חזק. זה בדרך כלל אומר שהשוק לא מחכה לצוואר בקבוק חדש."));
+  for (const l of labeled) {
+    const L = LABEL[l.news_label];
+    box.append(el("div", { class: "box" }, el("div", { class: "t" }, l.name), chip(L.color, L.text),
+      el("div", { class: "d" }, `${L.hint} · מחסור ${l.news.tight7}, הקלה ${l.news.ease7} ב-7 ימים`)));
+  }
+  // table
+  const t = document.getElementById("radar-table");
+  t.append(el("tr", {}, ...["שכבה", "שלב מחיר", "מחסור", "הקלה", "נטו", "מול שבוע קודם", "סימן"].map(h => el("th", {}, h))));
+  const rows = [...radar.layers].sort((a, b) => b.net7 - a.net7);
+  for (const r of rows) {
+    const l = byKey[r.key] || {};
+    const d = r.net7 - r.net_prev7;
+    t.append(el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, l.stage ? stageChip(l.stage) : "–"),
+      el("td", { class: "num" }, String(r.tight7)), el("td", { class: "num" }, String(r.ease7)),
+      el("td", { class: "num " + (r.net7 > 0 ? "up" : r.net7 < 0 ? "down" : "") }, (r.net7 > 0 ? "+" : "") + r.net7),
+      el("td", { class: "num " + (d > 0 ? "up" : d < 0 ? "down" : "") }, d > 0 ? "▲" + d : d < 0 ? "▼" + (-d) : "–"),
+      el("td", {}, l.news_label ? chip(LABEL[l.news_label].color, LABEL[l.news_label].text) : "")));
+  }
+  // heat map
+  const heat = document.getElementById("heat"), tip = document.getElementById("tip");
+  const weeks = radar.weeks, maxAbs = Math.max(1, ...Object.values(radar.heat).flat().map(Math.abs));
+  heat.style.gridTemplateColumns = `minmax(110px, 160px) repeat(${weeks.length}, minmax(26px, 1fr))`;
+  heat.append(el("div"), ...weeks.map(w => el("div", { class: "wk" }, w.slice(8, 10) + "." + w.slice(5, 7))));
+  const midC = "var(--mid)";
+  for (const r of rows) {
+    heat.append(el("div", { class: "lab" }, r.name));
+    radar.heat[r.key].forEach((v, i) => {
+      const [tt, ee, nn] = radar.heat_counts[r.key][i];
+      const c = el("div", { class: "cell", tabindex: "0", style: `background:${v === 0 ? mix(midC, midC, 0) : mix(midC, v > 0 ? "var(--hot)" : "var(--coolc)", Math.min(1, Math.abs(v) / maxAbs) * 0.9 + 0.1)}` });
+      const show = ev => {
+        tip.replaceChildren(el("b", { class: "num" }, (v > 0 ? "+" : "") + v), el("br"), `${r.name} · שבוע ${dateHe(weeks[i])}`, el("br"), `מחסור ${tt} · הקלה ${ee} · ${nn} כותרות`);
+        const b = c.getBoundingClientRect(); tip.style.display = "block";
+        tip.style.left = Math.min(window.innerWidth - 190, (ev.clientX ?? b.left) + 12) + "px"; tip.style.top = ((ev.clientY ?? b.bottom) + 14) + "px";
+      };
+      c.addEventListener("pointermove", show); c.addEventListener("focus", show);
+      c.addEventListener("pointerleave", () => tip.style.display = "none"); c.addEventListener("blur", () => tip.style.display = "none");
+      heat.append(c);
+    });
+  }
+  document.getElementById("heat-grad").style.background = `linear-gradient(to left, ${mix(midC, "var(--coolc)", 1)}, ${mix(midC, midC, 0)}, ${mix(midC, "var(--hot)", 1)})`;
+  // headlines: labeled layers first, then the strongest
+  const ul = document.getElementById("heads");
+  const order = [...labeled.map(l => l.key), ...rows.map(r => r.key)];
+  const seen = new Set(); let n = 0;
+  for (const k of order) {
+    const r = radar.layers.find(x => x.key === k);
+    for (const h of (r?.headlines || []).slice(0, 2)) {
+      if (seen.has(h.title) || n >= 10) continue; seen.add(h.title); n++;
+      const kind = h.tight ? ["מחסור", "var(--hot)"] : h.ease ? ["הקלה", "var(--coolc)"] : ["חיכוך", "var(--muted)"];
+      const a = el("a", { href: h.url, target: "_blank", rel: "noopener" }, h.title);
+      a.setAttribute("dir", "ltr");
+      ul.append(el("li", {}, chip(kind[1], kind[0]), " ", a, el("div", { class: "meta" }, `${r.name} · ${h.source || ""} · ${dateHe((h.published || "").slice(0, 10))}`)));
+    }
+  }
+  if (!n) ul.append(el("li", { class: "empty" }, "עוד אין כותרות עם סימנים."));
+  const ok = radar.sources_ok || {}, bad = radar.sources_failed || {};
+  meta.textContent = `נאסף ב-${new Date(radar.generated_utc).toLocaleString("he-IL")} · Google News: ${ok.google ?? 0} חיפושים הצליחו, ${bad.google ?? 0} נכשלו · Yahoo: ${ok.yahoo ?? 0}/${(ok.yahoo ?? 0) + (bad.yahoo ?? 0)}. הספירה מבוססת מילים, לא הבנה מלאה. את השיפוט עושה הדוח השבועי.`;
+}
+
+function renderStockPicker(j, prices) {
+  const sel = document.getElementById("pick");
+  for (const l of j.layers) {
+    const g = el("optgroup", { label: l.name });
+    for (const s of j.stocks.filter(s => s.layer === l.key && !s.missing)) g.append(el("option", { value: s.ticker }, s.ticker));
+    sel.append(g);
+  }
+  const lead = j.portfolio?.positions?.[0]?.ticker || Object.keys(j.portfolio?.planned_targets || {})[0] || "NVDA";
+  sel.value = lead;
+  const draw = () => stockChart(sel.value, prices);
+  sel.addEventListener("change", draw); draw();
+  let t; window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(draw, 200); });
+}
+
+function stockChart(tk, prices) {
+  const box = document.getElementById("bigchart"), keys = document.getElementById("chart-keys"), NS = "http://www.w3.org/2000/svg";
+  box.replaceChildren(); keys.replaceChildren();
+  const all = prices.map(r => ({ d: r.date, v: r[tk] })).filter(p => p.v != null && !isNaN(p.v));
+  if (all.length < 30) { box.append(el("div", { class: "empty" }, "אין מספיק נתונים למניה הזו עדיין.")); return; }
+  const ma = (n, i) => i + 1 >= n ? all.slice(i + 1 - n, i + 1).reduce((a, p) => a + p.v, 0) / n : null;
+  const pts = all.map((p, i) => ({ ...p, m50: ma(50, i), m200: ma(200, i) })).slice(-252);
+  const series = [["v", "מחיר", "var(--series)"], ["m50", "ממוצע 50", "var(--s2)"], ["m200", "ממוצע 200", "var(--s3)"]];
+  for (const [, name, col] of series) keys.append(el("span", { class: "key" }, el("i", { style: `background:${col}` }), name));
+  const vals = pts.flatMap(p => [p.v, p.m50, p.m200]).filter(v => v != null);
+  const lo = Math.min(...vals), hi = Math.max(...vals), W = Math.max(320, box.clientWidth || 700), H = 260, L = 8, R = 52, T = 10, B = 22;
+  const x = i => L + (W - L - R) * i / (pts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("direction", "ltr"); svg.style.direction = "ltr";
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${tk}: מחיר בשנה האחרונה עם ממוצע 50 ו-200`);
+  const add = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); svg.append(n); return n; };
+  for (const f of [0, 0.5, 1]) {
+    const v = lo + (hi - lo) * f;
+    add("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" });
+    const tx = add("text", { x: W - R + 6, y: y(v) + 4, fill: "var(--muted)", "font-size": 11 }); tx.textContent = v.toFixed(v < 100 ? 1 : 0);
+  }
+  for (const [k, , col] of series) {
+    const seg = pts.map((p, i) => p[k] == null ? null : `${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).filter(Boolean);
+    if (seg.length > 1) add("polyline", { points: seg.join(" "), fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" });
+  }
+  const d0 = add("text", { x: L, y: H - 6, fill: "var(--muted)", "font-size": 11 }); d0.textContent = dateHe(pts[0].d);
+  const d1 = add("text", { x: W - R, y: H - 6, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }); d1.textContent = dateHe(pts.at(-1).d);
+  const hair = add("line", { y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, "vector-effect": "non-scaling-stroke", visibility: "hidden" });
+  const tip = document.getElementById("tip");
+  svg.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (ev.clientX - r.left - L * r.width / W) / (r.width * (W - L - R) / W))) * (pts.length - 1));
+    const p = pts[Math.min(i, pts.length - 1)];
+    hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("b", { class: "num" }, p.v.toFixed(2)), ` ${tk} · ${dateHe(p.d)}`, el("br"),
+      `ממוצע 50: ${p.m50 ? p.m50.toFixed(2) : "–"} · ממוצע 200: ${p.m200 ? p.m200.toFixed(2) : "–"}`);
+    tip.style.display = "block"; tip.style.left = Math.min(window.innerWidth - 230, ev.clientX + 12) + "px"; tip.style.top = (ev.clientY + 14) + "px";
+  });
+  svg.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  box.append(svg);
+}
+
+
+// ---------------------------------------------------------------- tabs
+const VIEWS = ["switch", "layers", "radar", "stocks"];
+function showView() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "switch";
+  document.querySelectorAll("[data-view]").forEach(s => s.hidden = s.dataset.view !== v);
+  document.querySelectorAll("[data-tab]").forEach(a => a.dataset.tab === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  window.dispatchEvent(new Event("resize")); // charts drawn while hidden re-measure
+}
+window.addEventListener("hashchange", showView);
+
+// ---------------------------------------------------------------- the switch
+const HOLD = {
+  H: { he: "רוטציה", long: "6 המניות החזקות בשרשרת", color: "var(--rot)" },
+  S: { he: "SMH", long: "תעודת הסל של השבבים", color: "var(--smh)" },
+  C: { he: "מזומן", long: "T-bills", color: "var(--cash)" },
+};
+const holdKey = h => ({ H: "H", SMH: "S", CASH: "C", S: "S", C: "C" })[h] || "C";
+const P = (x, d) => { if (x == null) return "–"; const v = x * 100; return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d ?? (Math.abs(v) < 10 ? 1 : 0)) + "%"; };
+const tradingDaysBetween = (a, b) => { let n = 0; const d = new Date(a + "T12:00:00Z"), e = new Date(b + "T12:00:00Z"); while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w && w < 6) n++; } return n; };
+
+function svgArc(cx, cy, r, a0, a1) {
+  const p = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)], [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `M${x0},${y0} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`;
+}
+// gauge: v against a threshold; "good" side is above the threshold
+function gauge(id, title, v, lo, hi, thr, fmt, verdict, vclass) {
+  const box = document.getElementById(id);
+  if (v == null) { box.innerHTML = `<h2>${title}</h2><div class="empty">אין נתון עדיין</div>`; return; }
+  const A0 = Math.PI * 0.8, A1 = Math.PI * 2.2, ang = x => A0 + (A1 - A0) * (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo);
+  const cx = 100, cy = 100, r = 78, va = ang(v), ta = ang(thr), ok = v >= thr, col = ok ? "var(--pos)" : "var(--neg)";
+  let ticks = "";
+  for (let i = 0; i <= 40; i++) { const a = A0 + (A1 - A0) * i / 40, ri = i % 10 ? r - 14 : r - 20;
+    ticks += `<line x1="${cx + (r - 10) * Math.cos(a)}" y1="${cy + (r - 10) * Math.sin(a)}" x2="${cx + ri * Math.cos(a)}" y2="${cy + ri * Math.sin(a)}" stroke="rgba(255,255,255,${i % 10 ? .12 : .3})" stroke-width="${i % 10 ? 1 : 1.5}"/>`; }
+  box.innerHTML = `<h2>${title}</h2>
+  <svg viewBox="0 0 200 180" role="img" aria-label="${title}: ${fmt(v)}, סף ${fmt(thr)}">
+    <path d="${svgArc(cx, cy, r, A0, A1)}" stroke="rgba(255,255,255,.07)" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <path d="${svgArc(cx, cy, r, A0, ta)}" stroke="rgba(255,92,122,.2)" stroke-width="10" fill="none"/>
+    <path d="${svgArc(cx, cy, r, Math.min(va, ta), Math.max(va, ta) + 0.0001)}" stroke="${col}" stroke-width="10" fill="none" style="filter:drop-shadow(0 0 6px ${col})"/>
+    ${ticks}
+    <line x1="${cx + (r + 8) * Math.cos(ta)}" y1="${cy + (r + 8) * Math.sin(ta)}" x2="${cx + (r - 8) * Math.cos(ta)}" y2="${cy + (r - 8) * Math.sin(ta)}" stroke="#fff" stroke-width="2"/>
+    <circle cx="${cx + r * Math.cos(va)}" cy="${cy + r * Math.sin(va)}" r="7" fill="#0a0d16" stroke="${col}" stroke-width="3"/>
+    <text x="${cx + r * Math.cos(A0)}" y="${cy + r * Math.sin(A0) + 22}" fill="#646d85" font-size="10" text-anchor="middle" font-family="JetBrains Mono">${fmt(lo)}</text>
+    <text x="${cx + r * Math.cos(A1)}" y="${cy + r * Math.sin(A1) + 22}" fill="#646d85" font-size="10" text-anchor="middle" font-family="JetBrains Mono">${fmt(hi)}</text>
+  </svg>
+  <div class="v n" style="color:${col}">${fmt(v)}</div>
+  <div class="t">סף: <span class="n">${fmt(thr)}</span></div>
+  <div><span class="verdict ${vclass ?? (ok ? "good" : "bad")}">${verdict}</span></div>`;
+}
+
+function equityChart(series, withBand) {
+  const box = document.getElementById("eq"), tip = document.getElementById("tip");
+  const { d, sw, smh, held } = series, n = d.length;
+  if (n < 2) { box.innerHTML = `<div class="empty">אין עדיין היסטוריה</div>`; return; }
+  const narrow = (box.clientWidth || 880) < 600, W = narrow ? 420 : 880, H = narrow ? 260 : 290, pl = 40, pr = 6, pt = 10, pb = 36, band = withBand ? 12 : 0;
+  const lg = withBand, f = v => lg ? Math.log(v) : v;
+  const all = [...sw, ...smh].filter(v => v != null).map(f), lo = Math.min(...all), hi = Math.max(...all);
+  const x = i => pl + (W - pl - pr) * i / (n - 1), y = v => pt + (H - pt - pb - band - 10) * (1 - (f(v) - lo) / (hi - lo || 1));
+  const path = a => a.map((v, i) => v == null ? "" : (i && a[i - 1] != null ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1)).join("");
+  let g = "";
+  const linTicks = () => { const span = hi - lo, step = span > 2 ? 0.5 : span > .8 ? 0.2 : 0.1, out = [];
+    for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(2)); return out; };
+  for (const t of (lg ? [1, 2, 5, 10, 20, 50] : linTicks())) {
+    if (f(t) < lo - .001 || f(t) > hi + .001) continue;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(255,255,255,${t === 1 && !lg ? .14 : .05})"/><text x="${pl - 6}" y="${y(t) + 4}" text-anchor="end" fill="#646d85" font-size="10" font-family="JetBrains Mono">${lg ? "$" + t : ((t - 1) * 100).toFixed(0) + "%"}</text>`;
+  }
+  let xl = "";
+  d.forEach((s, i) => { const k = lg ? s.slice(0, 4) : s.slice(0, 7), pk = i ? (lg ? d[i - 1].slice(0, 4) : d[i - 1].slice(0, 7)) : null;
+    if (i && k !== pk && (lg || +s.slice(5, 7) % 2)) xl += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" fill="#646d85" font-size="10" font-family="JetBrains Mono">${lg ? k : s.slice(5, 7) + "/" + s.slice(2, 4)}</text>`; });
+  const BC = { H: "#3ee6a8", S: "#6f8bff", C: "#3a4157" }, by = H - pb - band;
+  let st = "";
+  if (withBand) { let s0 = 0; for (let i = 1; i <= n; i++) if (i === n || held[i] !== held[s0]) {
+    st += `<rect x="${x(s0)}" y="${by}" width="${Math.max(1.5, x(i - 1) - x(s0) + (W - pl - pr) / (n - 1))}" height="${band}" rx="3" fill="${BC[held[s0]]}" opacity=".85"/>`; s0 = i; } }
+  const base = withBand ? by - 6 : H - pb;
+  const area = path(sw) + `L${x(n - 1)},${base}L${x(0)},${base}Z`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="direction:ltr" role="img" aria-label="המתג מול SMH"><defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffb547" stop-opacity=".28"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></linearGradient></defs>
+    ${g}${xl}<path d="${area}" fill="url(#ga)"/><path d="${path(smh)}" fill="none" stroke="var(--smh)" stroke-width="1.5" opacity=".8"/>
+    <path d="${path(sw)}" fill="none" stroke="var(--cash)" stroke-width="2.2" style="filter:drop-shadow(0 0 4px rgba(255,181,71,.6))"/>${st}
+    <line id="eq-x" y1="${pt}" y2="${base}" stroke="#fff" stroke-dasharray="3 3" opacity="0"/></svg>`;
+  const svg = box.querySelector("svg"), cxl = box.querySelector("#eq-x");
+  const fmt = v => v == null ? "–" : lg ? "$" + v.toFixed(2) : P(v - 1);
+  svg.onpointermove = e => { const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W, i = Math.max(0, Math.min(n - 1, Math.round((px - pl) / (W - pl - pr) * (n - 1))));
+    cxl.setAttribute("x1", x(i)); cxl.setAttribute("x2", x(i)); cxl.setAttribute("opacity", .5);
+    tip.innerHTML = `<span class="n">${dateHe(d[i])}</span><br><b style="color:var(--cash)">המתג ${fmt(sw[i])}</b> · <span style="color:var(--smh)">SMH ${fmt(smh[i])}</span>${withBand ? "<br>החזקנו: " + HOLD[held[i]].he : ""}`;
+    tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 210, e.clientX + 14) + "px"; tip.style.top = e.clientY + 14 + "px"; };
+  svg.onpointerleave = () => { tip.style.display = "none"; cxl.setAttribute("opacity", 0); };
+}
+
+// ---- the broker account (data/account.json, written read-only from Alpaca after every run)
+const PU = (x, d = 0) => x == null ? "–" : (x * 100).toFixed(d) + "%";
+const USD = (v, sign) => v == null ? "–" : (sign && v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+function renderAccount(a, sw) {
+  const box = document.getElementById("acct");
+  if (!a) {
+    box.innerHTML = `<div class="ahead"><h2>חשבון נייר · $100,000</h2><span class="badge">נייר</span></div>
+      <div class="emptybox">החשבון יתחבר בהרצה הבאה של המערכת (כל לילה אחרי הסגירה).</div>`;
+    return;
+  }
+  const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cls = v => v == null ? "" : v >= 0 ? "pos" : "neg";
+  const upd = new Date(a.as_of_utc);
+  const updTxt = isNaN(upd) ? "" : upd.toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const palette = ["#3ee6a8", "#2bc48f", "#62f0bd", "#1fa57a", "#8af5cf", "#178a66"];
+  let si = 0;
+  const parts = (a.positions || []).map(p => ({ t: p.ticker, w: p.weight || 0, c: p.ticker === "SMH" ? "var(--smh)" : palette[si++ % palette.length] }));
+  const cashW = Math.max(0, a.equity ? a.cash / a.equity : 1);
+  parts.push({ t: "מזומן", w: cashW, c: "var(--cash)" });
+
+  // equity curve vs the starting capital
+  const h = a.history || { dates: [], equity: [] };
+  let spark = "";
+  if (h.equity.length >= 2) {
+    const W = 520, H = 90, lo = Math.min(a.start_equity, ...h.equity), hi = Math.max(a.start_equity, ...h.equity), pad = (hi - lo) * .1 || 500;
+    const x = i => i / (h.equity.length - 1) * W, y = v => H - (v - lo + pad) / (hi - lo + 2 * pad) * H;
+    const d = h.equity.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const col = h.equity.at(-1) >= a.start_equity ? "var(--pos)" : "var(--neg)";
+    spark = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="direction:ltr" role="img" aria-label="שווי החשבון לאורך זמן">
+      <line x1="0" x2="${W}" y1="${y(a.start_equity)}" y2="${y(a.start_equity)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+      <path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="eqk" style="display:flex;justify-content:space-between"><span>${dateHe(h.dates[0])}</span><span>מקווקו = $${(a.start_equity / 1000).toFixed(0)}K בהתחלה</span><span>${dateHe(h.dates.at(-1))}</span></div>`;
+  }
+
+  const pos = a.positions || [];
+  const holdings = pos.length
+    ? `<div class="scroll"><table><thead><tr><th>מניה</th><th>כמות</th><th>שווי</th><th>משקל</th><th>רווח</th></tr></thead><tbody>${pos.map(p => `<tr>
+        <td><b>${esc(p.ticker)}</b></td><td class="n">${p.qty}</td><td class="n">${USD(p.value)}</td>
+        <td class="n">${PU(p.weight)}</td><td class="n ${cls(p.pnl)}">${USD(p.pnl, true)} <span style="opacity:.75">(${P(p.pnl_pct, 1)})</span></td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="emptybox"><b>100% מזומן.</b> המתג במצב מזומן, ולכן החשבון לא קנה כלום.
+        הקנייה הראשונה תצא אוטומטית כשהמתג יעבור ל-SMH או לרוטציה${sw?.next_monthly_decision ? `. ההחלטה החודשית הבאה: ${dateHe(sw.next_monthly_decision)}` : ""}.</div>`;
+  const ord = (a.orders || []).slice(0, 6);
+  const orders = ord.length
+    ? `<ul class="orders">${ord.map(o => `<li><span><b class="${o.side === "buy" ? "pos" : "neg"}">${o.side === "buy" ? "קנייה" : "מכירה"}</b> ${o.qty} ${esc(o.ticker)}${o.price ? ` @ $${o.price}` : ""}</span><span>${dateHe(o.date)} · ${esc(o.status)}</span></li>`).join("")}</ul>`
+    : `<p class="eqk" style="margin:8px 0 0">עוד לא נשלחו פקודות.</p>`;
+
+  box.innerHTML = `<div class="ahead"><h2>החשבון · Alpaca</h2><span class="badge ${a.paper ? "" : "live"}">${a.paper ? "נייר" : "כסף אמיתי"}</span>
+      <span class="upd">עודכן ${esc(updTxt)}</span></div>
+    <div class="agrid">
+      <div>
+        <div class="eqk">שווי החשבון</div>
+        <div class="eqv n">${USD(a.equity)}</div>
+        <div class="kpis">
+          <div><div class="k">רווח מההתחלה</div><div class="v n ${cls(a.pnl_total)}">${USD(a.pnl_total, true)}</div><div class="p n ${cls(a.pnl_total)}">${P(a.pnl_total_pct, 1)}</div></div>
+          <div><div class="k">היום</div><div class="v n ${cls(a.pnl_today)}">${USD(a.pnl_today, true)}</div><div class="p n ${cls(a.pnl_today)}">${P(a.pnl_today_pct, 2)}</div></div>
+          <div><div class="k">מזומן</div><div class="v n" style="color:var(--cash)">${USD(a.cash)}</div></div>
+          <div><div class="k">מושקע</div><div class="v n">${PU(a.invested_pct)}</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="eqk" style="margin-bottom:6px">חלוקת הכסף</div>
+        <div class="alloc">${parts.filter(p => p.w > 0.001).map(p => `<div title="${esc(p.t)}" style="width:${(p.w * 100).toFixed(2)}%;background:${p.c}"></div>`).join("")}</div>
+        <div class="alegend">${parts.filter(p => p.w > 0.001).map(p => `<span><i style="background:${p.c}"></i>${esc(p.t)} <span class="n">${PU(p.w)}</span></span>`).join("")}</div>
+        ${holdings}
+      </div>
+      <div>
+        <div class="eqk">שווי לאורך זמן</div>
+        <div class="spark">${spark || `<p class="eqk" style="margin:8px 0 0">הגרף יתמלא מיום המסחר הראשון.</p>`}</div>
+        <div class="eqk" style="margin-top:12px">פקודות אחרונות</div>
+        ${orders}
+      </div>
+    </div>`;
+}
+
+function renderSwitch(sw, bt, j) {
+  // sw = data/switch.json from the nightly run; bt = static backtest export. Either may be missing.
+  const now = sw ? { hold: holdKey(sw.hold_next), holdNow: holdKey(sw.hold_now), changed: sw.changed, why: sw.why, rel: sw.rotation_vs_smh_6m,
+                     dist: sw.smh_vs_ma200, asOf: sw.as_of, nextExec: sw.next_execution, nextMonth: sw.next_monthly_decision, live: true }
+                 : { hold: holdKey(bt?.now?.hold), changed: false, rel: bt?.now?.rotation_vs_smh_6m, dist: bt?.now?.smh_vs_ma200 ?? j.regime.bench_dist_ma200,
+                     asOf: bt?.as_of || j.as_of, nextExec: j.next_execution, nextMonth: j.next_decision_close, live: false };
+  if (!now.why) now.why = now.hold === "C" ? `הרוטציה לא מובילה ו-SMH ${Math.abs(now.dist * 100).toFixed(1)}% מתחת לממוצע 200: יושבים במזומן עד ש-SMH ייסגר מעל הממוצע.`
+                         : now.hold === "S" ? "הרוטציה פיגרה אחרי SMH בחצי השנה האחרונה, ו-SMH מעל ממוצע 200: מחזיקים SMH." : "הרוטציה מנצחת את SMH בחצי השנה האחרונה: מריצים אותה.";
+  const H0 = HOLD[now.hold];
+
+  // state card
+  const st = document.getElementById("state");
+  st.classList.add(now.hold);
+  st.innerHTML = `<div class="lab">מחזיקים מהסגירה הבאה</div>
+    <div class="now" style="color:${H0.color}">${H0.he}</div>
+    <div class="note">${H0.long}${now.changed ? "" : " · ללא שינוי מאתמול"}</div>
+    ${now.changed ? `<span class="changed">שינוי! מ${HOLD[now.holdNow].he} ל${H0.he}, ביצוע בסגירה של ${dateHe(now.nextExec)}</span>` : ""}
+    <div class="rocker">${["H", "S", "C"].map(k => `<div class="${k === now.hold ? "on" : ""}" style="${k === now.hold ? `background:${HOLD[k].color};box-shadow:0 0 22px ${HOLD[k].color}` : ""}">${HOLD[k].he}</div>`).join("")}</div>
+    <div class="why"></div>
+    ${now.live ? "" : `<div class="note" style="margin-top:10px;color:var(--cash)">עוד אין ריצה לילית של המתג. המספרים מהבדיקה ההיסטורית של ${dateHe(now.asOf)}.</div>`}`;
+  st.querySelector(".why").textContent = now.why;
+
+  // gauges
+  gauge("g1", "רוטציה מול SMH · חצי שנה", now.rel, -.4, .4, 0, v => P(v, 1),
+        now.rel == null ? "" : now.rel >= 0 ? "מנצחת → רוטציה (בסוף החודש)" : "לא מנצחת → אין רוטציה");
+  gauge("g2", "SMH מול ממוצע 200", now.dist, -.2, .2, -.02, v => P(v, 1),
+        now.dist == null ? "" : now.dist >= -.02 ? "מעל הסף → מותר SMH" : "מתחת לסף → מזומן");
+  const br = j.regime.breadth;
+  gauge("g3", "רוחב: מניות מעל ממוצע 200", br, 0, 1, .5, v => Math.round(v * 100) + "%",
+        br >= .5 ? "רחב · מידע בלבד" : "צר · מידע בלבד", "wait");
+
+  // equity
+  const stats = bt?.stats, last = bt ? bt.switch.at(-1) : null, lastS = bt ? bt.smh.at(-1) : null;
+  const pp = sw?.paper;
+  document.getElementById("eq-stats").innerHTML =
+    (pp?.status === "live"
+      ? `<div><div class="k">תיק נייר מאז ${dateHe(pp.start)}</div><div class="v n ${pp.return >= 0 ? "pos" : "neg"}">${P(pp.return, 1)}</div></div>
+         <div><div class="k">SMH באותה תקופה</div><div class="v n" style="color:var(--smh)">${P(pp.smh_return, 1)}</div></div>`
+      : last ? `<div><div class="k">$1 מ-2018</div><div class="v n" style="color:var(--cash)">$${last.toFixed(2)}</div></div>
+         <div><div class="k">SMH</div><div class="v n" style="color:var(--smh)">$${lastS.toFixed(2)}</div></div>` : "") +
+    (stats ? `<div><div class="k">תשואה שנתית</div><div class="v n">${(stats.cagr * 100).toFixed(1)}%</div></div>
+      <div><div class="k">ירידה מקס׳</div><div class="v n neg">${P(stats.max_drawdown)}</div></div>` : "");
+  const ranges = {
+    all: bt && { d: bt.dates, sw: bt.switch, smh: bt.smh, held: bt.held, band: true,
+                 note: `בדיקה היסטורית, ${stats?.years_beating_smh ?? "–"} שנים מעל SMH, ${stats?.switch_changes_per_year ?? "–"} החלפות בשנה. הפס למטה: מה החזקנו בכל שבוע. תיק הנייר מתחיל ב-${dateHe(sw?.paper?.start || "2026-11-16")}.` },
+    "1y": sw?.history ? { d: sw.history.dates, sw: sw.history.switch, smh: sw.history.smh, band: false, note: "12 החודשים האחרונים, מהריצה הלילית. 0% = נקודת ההתחלה." }
+         : bt && (() => { const k = bt.dates.length - 53, b0 = bt.switch[k], s0 = bt.smh[k];
+             return { d: bt.dates.slice(k), sw: bt.switch.slice(k).map(v => v / b0), smh: bt.smh.slice(k).map(v => v / s0), band: false, note: "12 החודשים האחרונים בבדיקה ההיסטורית. 0% = נקודת ההתחלה." }; })(),
+  };
+  const draw = r => { const s = ranges[r] || ranges.all || ranges["1y"]; if (!s) { document.getElementById("eq").innerHTML = `<div class="empty">אין עדיין היסטוריה</div>`; return; }
+    equityChart(s, s.band); document.getElementById("band-legend").hidden = !s.band; document.getElementById("eq-note").textContent = s.note; };
+  let cur = "all";
+  document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { cur = b.dataset.range;
+    document.querySelectorAll("[data-range]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(cur); });
+  draw(cur);
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(cur), 150); });
+
+  // countdown to the monthly decision
+  const left = tradingDaysBetween(now.asOf, now.nextMonth), tot = 21, r = 58, c = 2 * Math.PI * r;
+  document.getElementById("count").innerHTML = `<h2 style="align-self:stretch">ההחלטה החודשית הבאה</h2>
+    <div class="ring"><svg viewBox="0 0 150 150" aria-hidden="true"><circle cx="75" cy="75" r="${r}" stroke="rgba(255,255,255,.07)" stroke-width="9" fill="none"/>
+      <circle cx="75" cy="75" r="${r}" stroke="var(--smh)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${c * Math.max(0.02, (tot - Math.min(tot, left)) / tot)} ${c}" transform="rotate(-90 75 75)" style="filter:drop-shadow(0 0 6px var(--smh))"/></svg>
+      <div class="v n">${left}</div></div>
+    <div class="t">ימי מסחר עד הסגירה של ${dateHe(now.nextMonth)}</div>
+    <div class="steps">
+      <div><span>ביצוע הבא</span><span><span class="n">${dateHe(now.nextExec)}</span> בסגירה</span></div>
+      <div><span>תיק נייר</span><span>${pp?.status === "live" ? "פעיל מ-" : "מתחיל ב-"}<span class="n">${dateHe(pp?.start || "2026-11-16")}</span></span></div>
+      ${now.hold === "C" ? `<div><span>חזרה ל-SMH אם</span><span>סגירה מעל ממוצע 200</span></div>` : ""}
+      ${now.hold !== "H" ? `<div><span>רוטציה אם</span><span>מנצחת את SMH ב-${dateHe(now.nextMonth)}</span></div>` : `<div><span>חזרה ל-SMH אם</span><span>מפגרת אחרי SMH בסוף חודש</span></div>`}
+    </div>`;
+
+  // positions (when the rotation is on) or the bench
+  const bench = document.getElementById("bench"), bt2 = document.getElementById("bench-title"), bn = document.getElementById("bench-note");
+  const pos = sw?.rotation_positions || [];
+  if (now.hold === "H" && pos.length) {
+    bt2.textContent = "בתיק עכשיו: הרוטציה";
+    const exits = Object.fromEntries((sw.exits || []).map(e => [e.ticker, e.reason]));
+    bench.innerHTML = pos.map(p => `<div class="pc"><div class="h"><span class="tk n">${p.ticker}</span><span class="n ${p.pnl >= 0 ? "pos" : "neg"}" style="font-size:13px">${P(p.pnl, 1)}</span></div>
+      <div class="l">משקל ${P(p.weight).replace("+", "")} · נכנסה ${dateHe(p.entry_date)}</div>
+      <div class="meter"><div style="width:${Math.min(100, (p.dist_to_stop ?? 0) / .25 * 100)}%;background:${(p.dist_to_stop ?? 1) < .05 ? "var(--neg)" : "var(--rot)"}"></div></div>
+      <em>${exits[p.ticker] ? "יוצאת בסגירה הבאה: " + exits[p.ticker] : P(p.dist_to_stop, 1).replace("+", "") + " עד הסטופ"}</em></div>`).join("");
+    bn.textContent = "הפס = המרחק מהסטופ הנגרר. אדום = פחות מ-5%.";
+  } else {
+    bt2.textContent = "על הספסל: מי ייכנס אם הרוטציה תידלק (3 / 6 / 12 חודשים)";
+    const cand = j.stocks.filter(s => s.tradable !== false && s.above_ma200 && s.r3m != null && s.r6m != null && s.r12m != null)
+      .map(s => ({ ...s, sc: (s.r3m + s.r6m + s.r12m) / 3 })).sort((a, b) => b.sc - a.sc).slice(0, 6);
+    bench.innerHTML = cand.map(c => { const vals = [c.r3m, c.r6m, c.r12m], mx = Math.max(...vals.map(Math.abs), .3);
+      return `<div class="pc"><div class="h"><span class="tk n">${c.ticker}</span><span class="n ${c.r12m > 0 ? "pos" : "neg"}" style="font-size:13px">${P(c.r12m)}</span></div><div class="l">${c.layer_name}</div>
+      <div class="mom">${vals.map((v, i) => `<div style="height:${Math.max(3, Math.abs(v) / mx * 34)}px;background:${v >= 0 ? "rgba(62,230,168,.7)" : "rgba(255,92,122,.7)"}"><span>${["3 ח׳", "6 ח׳", "12 ח׳"][i]}</span></div>`).join("")}</div>
+      <div class="meter"><div style="width:${Math.min(100, c.dist_ma200 / .4 * 100)}%;background:var(--rot)"></div></div>
+      <em>${P(c.dist_ma200, 1)} מעל ממוצע 200 · ${P(c.from_52w_high)} מהשיא</em></div>`; }).join("") || `<div class="empty">אין כרגע מניות מעל ממוצע 200</div>`;
+    bn.textContent = "קירוב מתוך המניות שבמעקב. הבחירה האמיתית נעשית בסוף החודש מכל השרשרת הפיזית (מחזור מעל $100M ליום).";
+  }
+
+  // layer chips + rules
+  document.getElementById("chips").innerHTML = j.layers.map(l => { const a = Math.min(1, Math.abs(l.r3m ?? 0) / .3);
+    return `<div class="lchip" style="background:${(l.r3m ?? 0) >= 0 ? `rgba(62,230,168,${a * .18})` : `rgba(255,92,122,${a * .18})`}"><b>${l.name.replace(" (מעקב)", "")}</b><span class="n ${(l.r3m ?? 0) >= 0 ? "pos" : "neg"}">${P(l.r3m)}</span></div>`; }).join("");
+  const rules = sw?.rules_he || [
+    "בסוף כל חודש: אם הרוטציה עשתה יותר מ-SMH ב-6 החודשים האחרונים, מריצים רוטציה. אחרת SMH.",
+    "רוטציה = 6 המניות החזקות בשרשרת הפיזית (3, 6 ו-12 חודשים), רק מעל ממוצע 200, מחזור מעל $100M ליום.",
+    "כל יום: סטופ נגרר (10%-25%) וסגירה 2% מתחת לממוצע 200 = מכירה למחרת.",
+    "כל יום: אם צריך להחזיק SMH ו-SMH נסגר 2% מתחת לממוצע 200, עוברים למזומן. חוזרים כשהוא נסגר מעליו.",
+    "כסף שהרוטציה לא משתמשת בו יושב ב-SMH.",
+  ];
+  const ol = document.getElementById("rules"); ol.replaceChildren(...rules.map(r => el("li", {}, r)));
+
+  // header
+  const a = document.getElementById("asof");
+  a.textContent = `סגירה ${dateHe(now.asOf)}` + (j.generated_utc ? ` · עודכן ${new Date(j.generated_utc).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}` : "");
+  a.classList.toggle("stale", !now.live);
+}
+
+showView();
+load().catch(e => { document.getElementById("asof").textContent = "שגיאה בטעינת הנתונים: " + e.message; console.error(e); });
+</script>
+</body>
+</html>

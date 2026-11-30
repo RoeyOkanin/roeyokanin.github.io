@@ -1,0 +1,32 @@
+{
+ "date": "2026-11-28",
+ "items": [
+  {
+   "name": "Dycom",
+   "ticker": "DY",
+   "action": "keep_watching",
+   "layer": "networking",
+   "status": "watch",
+   "verdict": "ממשיכים לעקוב",
+   "why": "מובילה במכ\"ם (29 אזכורים, 9 מחסור), אבל חלק הדאטה-סנטרים בהכנסות לא אומת"
+  },
+  {
+   "name": "Comfort Systems",
+   "ticker": "FIX",
+   "action": "keep_watching",
+   "layer": "power_equipment",
+   "status": "watch",
+   "verdict": "ממשיכים לעקוב",
+   "why": "backlog שיא והכנסות +54% לפי כותרות; חשיפת דאטה-סנטר לא אומתה"
+  },
+  {
+   "name": "TTM Technologies",
+   "ticker": "TTMI",
+   "action": "keep_watching",
+   "layer": "servers",
+   "status": "watch",
+   "verdict": "לבדיקה",
+   "why": "מחסור PCB ומצעים (ציוד FC-BGA 30 חודשים); מספרים לא נבדקו"
+  }
+ ]
+}
